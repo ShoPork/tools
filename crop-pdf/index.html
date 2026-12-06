@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>חיתוך תמונה ל-PDF במידה מדויקת</title>
+<meta name="description" content="מעלים תמונה, חותכים עיגול, מלבן או צורה חופשית, בוחרים רוחב בס״מ ומקבלים PDF בגודל A4 להדפסה.">
+<style>
+  :root {
+    --bg: #f5f4f0; --card: #fff; --ink: #1d1d1f; --muted: #6b6b70;
+    --accent: #2f6fed; --accent-ink: #fff; --line: #e2e0da; --danger: #c0392b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.35rem; margin: 4px 0 2px; }
+  .sub { color: var(--muted); margin: 0 0 14px; font-size: .95rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+  .hidden { display: none !important; }
+  button, .btn { font: inherit; border: 1px solid var(--line); background: #fff; color: var(--ink);
+    padding: 10px 14px; border-radius: 10px; cursor: pointer; text-decoration: none; display: inline-flex;
+    align-items: center; justify-content: center; gap: 6px; min-height: 44px; }
+  button.primary, .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    border: 2px dashed #c9c6bd; border-radius: 14px; padding: 40px 16px; text-align: center; cursor: pointer; }
+  .drop.over { border-color: var(--accent); background: #eef3ff; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; min-width: 84px; }
+  .seg button + button { border-inline-start: 1px solid var(--line); }
+  .seg button.on { background: var(--ink); color: #fff; }
+  .stage { position: relative; width: 100%; margin-top: 12px; background: #2a2a2c; border-radius: 10px; overflow: hidden; }
+  canvas#view { display: block; margin: 0 auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .hint { color: var(--muted); font-size: .9rem; margin: 10px 0 0; min-height: 1.3em; }
+  .preview-wrap { display: flex; justify-content: center; background:
+    repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 50% / 20px 20px; border-radius: 10px; padding: 12px; }
+  .preview-wrap img { max-width: 100%; max-height: 45vh; display: block; }
+  label.field { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+  input[type=number] { font: inherit; font-size: 1.15rem; padding: 10px; border: 1px solid var(--line);
+    border-radius: 10px; width: 140px; direction: ltr; text-align: center; }
+  .info { color: var(--muted); font-size: .92rem; }
+  .err { color: var(--danger); font-weight: 600; }
+  .note { background: #fff8e1; border: 1px solid #f1dfa0; border-radius: 10px; padding: 10px 12px; font-size: .92rem; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: .95rem; }
+  .check input { width: 20px; height: 20px; }
+  footer { color: var(--muted); font-size: .8rem; text-align: center; padding: 8px 0 24px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>חיתוך תמונה ל-PDF במידה מדויקת</h1>
+  <p class="sub">מעלים תמונה, חותכים, בוחרים רוחב בס״מ, ומקבלים דף A4 עם התמונה במרכז. הכול קורה במכשיר שלך, שום דבר לא נשלח לשרת.</p>
+
+  <!-- Step 1: upload -->
+  <section id="stepUpload" class="card">
+    <label id="drop" class="drop" for="file">
+      <strong style="font-size:1.1rem">בחירת תמונה</strong>
+      <span class="info">לחיצה לבחירה מהמכשיר או צילום, או גרירה של קובץ לכאן</span>
+      <span class="btn primary">העלאת תמונה</span>
+    </label>
+    <input id="file" type="file" accept="image/*" class="hidden">
+  </section>
+
+  <!-- Step 2: crop -->
+  <section id="stepCrop" class="card hidden">
+    <div class="row" style="justify-content:space-between">
+      <div class="seg" role="tablist" aria-label="צורת חיתוך">
+        <button data-mode="circle" class="on">עיגול</button>
+        <button data-mode="rect">מלבן</button>
+        <button data-mode="free">צורה חופשית</button>
+      </div>
+      <div class="row">
+        <button id="btnNewImg">תמונה אחרת</button>
+        <button id="btnCrop" class="primary">חתוך ואשר</button>
+      </div>
+    </div>
+    <div class="stage" id="stage"><canvas id="view"></canvas></div>
+    <p class="hint" id="hint"></p>
+  </section>
+
+  <!-- Step 3: size + export -->
+  <section id="stepSize" class="card hidden">
+    <div class="preview-wrap"><img id="preview" alt="תצוגה מקדימה של החיתוך"></div>
+    <div class="row" style="margin-top:14px; align-items:flex-end; gap:16px">
+      <label class="field">רוחב בס״מ (מהקצה הימני לשמאלי)
+        <input id="widthCm" type="number" inputmode="decimal" min="0.5" step="0.1" value="10">
+      </label>
+      <div class="info" id="dims"></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label class="check"><input type="checkbox" id="outline"> קו חיתוך אפור דק מסביב לצורה</label>
+    </div>
+    <p id="sizeErr" class="err hidden"></p>
+    <div class="row" style="margin-top:14px">
+      <button id="btnBack">חזרה לחיתוך</button>
+      <button id="btnPdf" class="primary">יצירת PDF</button>
+    </div>
+    <div id="outBox" class="hidden" style="margin-top:14px">
+      <div class="row">
+        <a id="dl" class="btn primary" download="crop.pdf">הורדה</a>
+        <button id="btnShare" class="hidden">שיתוף / שמירה לקבצים</button>
+        <a id="openPdf" class="btn" target="_blank" rel="noopener">פתיחה</a>
+      </div>
+      <p class="note" style="margin-top:12px">בהדפסה יש לבחור <b>גודל בפועל / 100%</b> ולא ״התאם לדף״, אחרת המידה תשתנה.</p>
+    </div>
+  </section>
+
+  <footer>A4 · 21 × 29.7 ס״מ</footer>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('view'), ctx = canvas.getContext('2d');
+  const stage = $('stage');
+
+  let img = null, iw = 0, ih = 0;
+  let mode = 'circle';
+  let view = { s: 1, ox: 0, oy: 0, w: 0, h: 0 };   // display px per image px, offsets in CSS px
+  let circle = null, rect = null, free = { pts: [], closed: false };
+  let drag = null;
+  let lastCrop = null; // { canvas, bw, bh }
+  let pdfUrl = null, pdfFile = null;
+
+  const HINTS = {
+    circle: 'גוררים מתוך העיגול כדי להזיז אותו. גוררים את הנקודה או את קו המסגרת כדי להגדיל ולהקטין.',
+    rect: 'גוררים כל אחת מהנקודות כדי לשנות את המלבן. גוררים מבפנים כדי להזיז אותו.',
+    free: 'מציירים עם האצבע או העכבר מסביב לחלק שרוצים. הצורה נסגרת כשמרימים. ציור חדש מחליף את הקודם.'
+  };
+
+  // ---------- upload ----------
+  const fileInput = $('file'), drop = $('drop');
+  fileInput.addEventListener('change', () => { if (fileInput.files[0]) loadFile(fileInput.files[0]); });
+  ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) loadFile(f); });
+
+  function loadFile(file) {
+    if (!file.type.startsWith('image/') && !/\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(file.name)) {
+      alert('יש לבחור קובץ תמונה'); return;
+    }
+    const url = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => {
+      img = im; iw = im.naturalWidth; ih = im.naturalHeight;
+      const m = Math.min(iw, ih);
+      circle = { cx: iw / 2, cy: ih / 2, r: m * 0.35 };
+      rect = { x1: iw * 0.2, y1: ih * 0.2, x2: iw * 0.8, y2: ih * 0.8 };
+      free = { pts: [], closed: false };
+      show('crop');
+      fit(); draw();
+    };
+    im.onerror = () => alert('לא הצלחתי לפתוח את התמונה. נסו קובץ JPG או PNG.');
+    im.src = url;
+  }
+
+  function show(step) {
+    $('stepUpload').classList.toggle('hidden', step !== 'upload');
+    $('stepCrop').classList.toggle('hidden', step !== 'crop');
+    $('stepSize').classList.toggle('hidden', step !== 'size');
+    if (step === 'crop') setHint();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // ---------- layout ----------
+  function fit() {
+    if (!img) return;
+    const maxW = stage.clientWidth;
+    const maxH = Math.max(260, Math.min(window.innerHeight * 0.68, 900));
+    const s = Math.min(maxW / iw, maxH / ih);
+    const w = Math.round(iw * s), h = Math.round(ih * s);
+    const dpr = window.devicePixelRatio || 1;
+    canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    view = { s, ox: 0, oy: 0, w, h };
+  }
+  window.addEventListener('resize', () => { if (img && !$('stepCrop').classList.contains('hidden')) { fit(); draw(); } });
+
+  const toImg = (x, y) => ({ x: (x - view.ox) / view.s, y: (y - view.oy) / view.s });
+  const toView = (x, y) => ({ x: x * view.s + view.ox, y: y * view.s + view.oy });
+
+  // ---------- shapes ----------
+  function shapePath(c, sx, sy, k, keep) {
+    // builds the current shape path in a coordinate system: X = (imgX - sx) * k
+    if (!keep) c.beginPath();
+    if (mode === 'circle') {
+      c.arc((circle.cx - sx) * k, (circle.cy - sy) * k, circle.r * k, 0, Math.PI * 2);
+    } else if (mode === 'rect') {
+      const r = normRect(rect);
+      c.rect((r.x1 - sx) * k, (r.y1 - sy) * k, (r.x2 - r.x1) * k, (r.y2 - r.y1) * k);
+    } else {
+      const p = free.pts;
+      if (!p.length) return;
+      c.moveTo((p[0].x - sx) * k, (p[0].y - sy) * k);
+      for (let i = 1; i < p.length; i++) c.lineTo((p[i].x - sx) * k, (p[i].y - sy) * k);
+      if (free.closed) c.closePath();
+    }
+  }
+  const normRect = (r) => ({ x1: Math.min(r.x1, r.x2), y1: Math.min(r.y1, r.y2), x2: Math.max(r.x1, r.x2), y2: Math.max(r.y1, r.y2) });
+
+  function hasShape() {
+    if (mode === 'free') return free.closed && free.pts.length >= 3;
+    if (mode === 'rect') { const r = normRect(rect); return r.x2 - r.x1 > 2 && r.y2 - r.y1 > 2; }
+    return circle.r > 1;
+  }
+
+  function handles() {
+    if (mode === 'circle') return [{ id: 'r', x: circle.cx + circle.r, y: circle.cy }];
+    if (mode === 'rect') {
+      const { x1, y1, x2, y2 } = rect, mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      return [
+        { id: 'x1y1', x: x1, y: y1 }, { id: 'x2y1', x: x2, y: y1 },
+        { id: 'x1y2', x: x1, y: y2 }, { id: 'x2y2', x: x2, y: y2 },
+        { id: 'y1', x: mx, y: y1 }, { id: 'y2', x: mx, y: y2 },
+        { id: 'x1', x: x1, y: my }, { id: 'x2', x: x2, y: my }
+      ];
+    }
+    return [];
+  }
+
+  // ---------- drawing ----------
+  function draw() {
+    if (!img) return;
+    const { w, h, s } = view;
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    const has = hasShape() || (mode === 'free' && free.pts.length > 1);
+    if (hasShape()) {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, w, h);
+      shapePath(ctx, 0, 0, s, true);
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fill('evenodd');
+      ctx.restore();
+    }
+    if (has) {
+      shapePath(ctx, 0, 0, s);
+      ctx.lineWidth = 2.5; ctx.strokeStyle = '#fff'; ctx.setLineDash([]);
+      ctx.stroke();
+      shapePath(ctx, 0, 0, s);
+      ctx.lineWidth = 2.5; ctx.strokeStyle = '#2f6fed'; ctx.setLineDash([7, 6]);
+      ctx.stroke(); ctx.setLineDash([]);
+    }
+    if (mode === 'circle') {
+      const c = toView(circle.cx, circle.cy);
+      ctx.beginPath(); ctx.moveTo(c.x - 8, c.y); ctx.lineTo(c.x + 8, c.y); ctx.moveTo(c.x, c.y - 8); ctx.lineTo(c.x, c.y + 8);
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    }
+    for (const hd of handles()) {
+      const p = toView(hd.x, hd.y);
+      ctx.beginPath(); ctx.arc(p.x, p.y, 9, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff'; ctx.fill();
+      ctx.lineWidth = 3; ctx.strokeStyle = '#2f6fed'; ctx.stroke();
+    }
+    $('btnCrop').disabled = !hasShape();
+  }
+
+  // ---------- pointer ----------
+  function evPos(e) {
+    const b = canvas.getBoundingClientRect();
+    return { x: e.clientX - b.left, y: e.clientY - b.top };
+  }
+  const TOL = 24; // CSS px
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!img) return;
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+    const v = evPos(e), p = toImg(v.x, v.y), tol = TOL / view.s;
+
+    if (mode === 'free') {
+      free = { pts: [p], closed: false };
+      drag = { type: 'draw' };
+      draw(); return;
+    }
+    // handles first
+    for (const hd of handles()) {
+      if (Math.hypot(p.x - hd.x, p.y - hd.y) <= tol) { drag = { type: 'handle', id: hd.id }; return; }
+    }
+    if (mode === 'circle') {
+      const d = Math.hypot(p.x - circle.cx, p.y - circle.cy);
+      if (Math.abs(d - circle.r) <= tol * 0.7) { drag = { type: 'handle', id: 'r' }; return; }
+      if (d < circle.r) { drag = { type: 'move', dx: p.x - circle.cx, dy: p.y - circle.cy }; return; }
+    } else if (mode === 'rect') {
+      const r = normRect(rect);
+      if (p.x > r.x1 && p.x < r.x2 && p.y > r.y1 && p.y < r.y2) {
+        drag = { type: 'move', dx: p.x - rect.x1, dy: p.y - rect.y1, w: rect.x2 - rect.x1, h: rect.y2 - rect.y1 }; return;
+      }
+    }
+    drag = null;
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!drag) {
+      if (img && mode !== 'free') canvas.style.cursor = cursorAt(evPos(e));
+      return;
+    }
+    e.preventDefault();
+    const v = evPos(e), p = toImg(v.x, v.y);
+    if (drag.type === 'draw') {
+      const last = free.pts[free.pts.length - 1];
+      if (Math.hypot(p.x - last.x, p.y - last.y) * view.s >= 2) free.pts.push(p);
+    } else if (mode === 'circle') {
+      if (drag.type === 'move') { circle.cx = p.x - drag.dx; circle.cy = p.y - drag.dy; }
+      else circle.r = Math.max(4 / view.s, Math.hypot(p.x - circle.cx, p.y - circle.cy));
+    } else if (mode === 'rect') {
+      if (drag.type === 'move') {
+        rect.x1 = p.x - drag.dx; rect.y1 = p.y - drag.dy; rect.x2 = rect.x1 + drag.w; rect.y2 = rect.y1 + drag.h;
+      } else {
+        const id = drag.id;
+        if (id.includes('x1')) rect.x1 = p.x;
+        if (id.includes('x2')) rect.x2 = p.x;
+        if (id.includes('y1')) rect.y1 = p.y;
+        if (id.includes('y2')) rect.y2 = p.y;
+      }
+    }
+    draw();
+  });
+
+  const endDrag = () => {
+    if (!drag) return;
+    if (drag.type === 'draw') {
+      free.closed = free.pts.length >= 3;
+      if (!free.closed) free.pts = [];
+    }
+    if (mode === 'rect') rect = normRect(rect);
+    drag = null; draw();
+  };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+
+  function cursorAt(v) {
+    const p = toImg(v.x, v.y), tol = TOL / view.s;
+    for (const hd of handles()) if (Math.hypot(p.x - hd.x, p.y - hd.y) <= tol) return 'grab';
+    if (mode === 'circle') {
+      const d = Math.hypot(p.x - circle.cx, p.y - circle.cy);
+      if (Math.abs(d - circle.r) <= tol * 0.7) return 'ew-resize';
+      if (d < circle.r) return 'move';
+    } else {
+      const r = normRect(rect);
+      if (p.x > r.x1 && p.x < r.x2 && p.y > r.y1 && p.y < r.y2) return 'move';
+    }
+    return 'default';
+  }
+
+  // ---------- mode switch ----------
+  document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => {
+    mode = b.dataset.mode;
+    document.querySelectorAll('.seg button').forEach(x => x.classList.toggle('on', x === b));
+    canvas.style.cursor = mode === 'free' ? 'crosshair' : 'default';
+    setHint(); draw();
+  }));
+  function setHint() { $('hint').textContent = HINTS[mode]; }
+
+  $('btnNewImg').addEventListener('click', () => { fileInput.value = ''; show('upload'); });
+
+  // ---------- crop ----------
+  function bbox() {
+    if (mode === 'circle') return { x: circle.cx - circle.r, y: circle.cy - circle.r, w: circle.r * 2, h: circle.r * 2 };
+    if (mode === 'rect') { const r = normRect(rect); return { x: r.x1, y: r.y1, w: r.x2 - r.x1, h: r.y2 - r.y1 }; }
+    let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+    for (const p of free.pts) { x1 = Math.min(x1, p.x); y1 = Math.min(y1, p.y); x2 = Math.max(x2, p.x); y2 = Math.max(y2, p.y); }
+    return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+  }
+
+  function renderCrop(outline) {
+    const b = bbox();
+    const MAX = 4000;
+    const k = Math.min(1, MAX / Math.max(b.w, b.h));
+    const W = Math.max(1, Math.round(b.w * k)), H = Math.max(1, Math.round(b.h * k));
+    const kx = W / b.w; // use one scale factor (k) for drawing; rounding error is sub-pixel
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+    g.save();
+    shapePath(g, b.x, b.y, kx);
+    g.clip();
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(img, -b.x * kx, -b.y * kx, iw * kx, ih * kx);
+    g.restore();
+    if (outline) {
+      // ~0.25 mm line regardless of output size is set later; here 0.3% of width, min 1px
+      g.save();
+      shapePath(g, b.x, b.y, kx);
+      g.lineWidth = Math.max(1.5, W * 0.004);
+      g.strokeStyle = '#9a9a9a';
+      g.stroke();
+      g.restore();
+    }
+    return { canvas: c, W, H, ratio: b.h / b.w };
+  }
+
+  $('btnCrop').addEventListener('click', () => {
+    if (!hasShape()) return;
+    lastCrop = renderCrop(false);
+    $('preview').src = lastCrop.canvas.toDataURL('image/png');
+    resetOut();
+    show('size');
+    updateDims();
+  });
+  $('btnBack').addEventListener('click', () => { show('crop'); fit(); draw(); });
+
+  // ---------- size ----------
+  const A4 = { w: 21, h: 29.7 };
+  function layoutFor(wCm) {
+    const hCm = wCm * lastCrop.ratio;
+    if (wCm <= A4.w && hCm <= A4.h) return { wCm, hCm, landscape: false };
+    if (wCm <= A4.h && hCm <= A4.w) return { wCm, hCm, landscape: true };
+    return { wCm, hCm, tooBig: true };
+  }
+  const fmt = (n) => (Math.round(n * 10) / 10).toLocaleString('he-IL');
+  function updateDims() {
+    const wCm = parseFloat($('widthCm').value);
+    const err = $('sizeErr');
+    resetOut();
+    if (!(wCm > 0)) { $('dims').textContent = ''; err.textContent = 'יש להזין רוחב בס״מ'; err.classList.remove('hidden'); $('btnPdf').disabled = true; return; }
+    const L = layoutFor(wCm);
+    const shapeName = mode === 'circle' ? 'קוטר' : 'רוחב';
+    $('dims').textContent = mode === 'circle'
+      ? `קוטר ${fmt(L.wCm)} ס״מ`
+      : `${shapeName} ${fmt(L.wCm)} × גובה ${fmt(L.hCm)} ס״מ`;
+    if (L.tooBig) {
+      err.textContent = 'זה גדול מדף A4. הקטינו את הרוחב.';
+      err.classList.remove('hidden'); $('btnPdf').disabled = true;
+    } else {
+      err.classList.add('hidden'); $('btnPdf').disabled = false;
+      if (L.landscape) $('dims').textContent += ' · הדף יהיה לרוחב';
+    }
+  }
+  $('widthCm').addEventListener('input', updateDims);
+  $('outline').addEventListener('change', resetOut);
+
+  function resetOut() {
+    $('outBox').classList.add('hidden');
+    if (pdfUrl) { URL.revokeObjectURL(pdfUrl); pdfUrl = null; }
+    pdfFile = null;
+  }
+
+  // ---------- PDF ----------
+  $('btnPdf').addEventListener('click', async () => {
+    const wCm = parseFloat($('widthCm').value);
+    const L = layoutFor(wCm);
+    if (L.tooBig || !(wCm > 0)) return;
+    $('btnPdf').disabled = true;
+    try {
+      const crop = renderCrop($('outline').checked);
+      const blob = await new Promise(r => crop.canvas.toBlob(r, 'image/jpeg', 0.95));
+      const jpeg = new Uint8Array(await blob.arrayBuffer());
+      const pdf = buildPdf(jpeg, crop.W, crop.H, L.wCm, L.hCm, L.landscape);
+      const name = `crop-${String(Math.round(wCm * 10) / 10).replace('.', '_')}cm.pdf`;
+      const pdfBlob = new Blob([pdf], { type: 'application/pdf' });
+      resetOut();
+      pdfUrl = URL.createObjectURL(pdfBlob);
+      pdfFile = new File([pdfBlob], name, { type: 'application/pdf' });
+      $('dl').href = pdfUrl; $('dl').download = name;
+      $('openPdf').href = pdfUrl;
+      const canShare = !!(navigator.canShare && navigator.canShare({ files: [pdfFile] }));
+      $('btnShare').classList.toggle('hidden', !canShare);
+      $('outBox').classList.remove('hidden');
+      $('outBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } catch (e) {
+      console.error(e); alert('משהו השתבש ביצירת ה-PDF');
+    } finally { $('btnPdf').disabled = false; }
+  });
+
+  $('btnShare').addEventListener('click', async () => {
+    if (!pdfFile) return;
+    try { await navigator.share({ files: [pdfFile], title: pdfFile.name }); }
+    catch (e) { if (e.name !== 'AbortError') alert('השיתוף לא הצליח, נסו ״הורדה״'); }
+  });
+
+  // Minimal single-page PDF with one JPEG image, sized in real centimeters.
+  function buildPdf(jpeg, pxW, pxH, wCm, hCm, landscape) {
+    const PT = 72 / 2.54;
+    const pageW = landscape ? 841.89 : 595.28, pageH = landscape ? 595.28 : 841.89;
+    const w = wCm * PT, h = hCm * PT, x = (pageW - w) / 2, y = (pageH - h) / 2;
+    const enc = new TextEncoder();
+    const chunks = []; let len = 0; const offs = [];
+    const put = (d) => { const b = typeof d === 'string' ? enc.encode(d) : d; chunks.push(b); len += b.length; };
+    const obj = (n, body) => { offs[n] = len; put(`${n} 0 obj\n`); put(body); put('\nendobj\n'); };
+    const f = (n) => n.toFixed(3);
+
+    put('%PDF-1.4\n'); put(new Uint8Array([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]));
+    obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+    obj(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f(pageW)} ${f(pageH)}] /Resources << /XObject << /Im0 4 0 R >> /ProcSet [/PDF /ImageC] >> /Contents 5 0 R >>`);
+    offs[4] = len;
+    put(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${pxW} /Height ${pxH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`);
+    put(jpeg); put('\nendstream\nendobj\n');
+    const content = `q ${f(w)} 0 0 ${f(h)} ${f(x)} ${f(y)} cm /Im0 Do Q`;
+    obj(5, `<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+    const xref = len;
+    let t = 'xref\n0 6\n0000000000 65535 f \n';
+    for (let i = 1; i <= 5; i++) t += String(offs[i]).padStart(10, '0') + ' 00000 n \n';
+    t += `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+    put(t);
+    const out = new Uint8Array(len); let o = 0;
+    for (const c of chunks) { out.set(c, o); o += c.length; }
+    return out;
+  }
+})();
+</script>
+</body>
+</html>
