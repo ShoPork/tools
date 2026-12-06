@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#1f6feb" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="PDF Helper" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <title>PDF Helper</title>
+    <script type="module" crossorigin src="./assets/index-4Q6vH-lS.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BTbVgkZH.css">
+  <link rel="manifest" href="./manifest.webmanifest"></head>
+  <body>
+    <header class="top">
+      <h1>PDF Helper</h1>
+      <span class="sub">Crop shapes from photos into a PDF — all on your device</span>
+    </header>
+
+    <main>
+      <section class="card settings">
+        <div class="row">
+          <span class="label">Shape</span>
+          <div class="seg" id="kind">
+            <button data-v="circle">◯ Circle</button>
+            <button data-v="rectangle">▭ Rectangle</button>
+          </div>
+        </div>
+        <div class="row">
+          <span class="label">Per page</span>
+          <div class="seg" id="perPage">
+            <button data-v="1">1</button>
+            <button data-v="2">2</button>
+          </div>
+        </div>
+        <div class="row">
+          <label class="label" for="padding">Padding</label>
+          <div class="pad">
+            <input type="range" id="paddingRange" min="0" max="40" step="1" />
+            <input type="number" id="padding" min="0" max="80" step="1" inputmode="decimal" />
+            <span>mm</span>
+          </div>
+        </div>
+        <div class="row">
+          <span class="label">Paper</span>
+          <div class="seg" id="page">
+            <button data-v="a4">A4</button>
+            <button data-v="letter">Letter</button>
+          </div>
+        </div>
+        <div class="row">
+          <label class="label" for="snap">Fine-tune edges<small>Nudge corners the least needed so the border is one even colour</small></label>
+          <label class="switch"><input type="checkbox" id="snap" /><span></span></label>
+        </div>
+        <div class="row">
+          <span class="label">Simplify colours<small>Similar colours become one exact colour (all photos)</small></span>
+          <div class="seg" id="simplifyAll">
+            <button data-v="off">Off</button>
+            <button data-v="on">On</button>
+          </div>
+        </div>
+        <div class="row">
+          <label class="label" for="strength">Merge similar<small>Left: only near-identical · Right: fewest colours</small></label>
+          <input type="range" id="strength" min="1" max="10" step="1" class="strength" />
+        </div>
+        <div class="row">
+          <label class="label" for="cutLine">Cut line</label>
+          <label class="switch"><input type="checkbox" id="cutLine" /><span></span></label>
+        </div>
+      </section>
+
+      <section class="add">
+        <label class="btn primary">
+          <input type="file" id="files" accept="image/*,.heic,.heif" multiple hidden />
+          ＋ Add photos
+        </label>
+        <label class="btn">
+          <input type="file" id="camera" accept="image/*" capture="environment" hidden />
+          📷 Take photo
+        </label>
+      </section>
+
+      <p class="empty" id="empty">Add photos of a circle or rectangle (a label, a card, a page…). It will be found, straightened and cropped automatically. You can fix the outline by hand.</p>
+      <section id="list" class="list"></section>
+    </main>
+
+    <footer class="bar">
+      <span id="summary"></span>
+      <button class="btn primary" id="make" disabled>Make PDF</button>
+    </footer>
+
+    <div class="modal" id="editor" hidden>
+      <div class="editor-top">
+        <button class="btn ghost" id="edCancel">Cancel</button>
+        <span>Drag the corners</span>
+        <button class="btn primary" id="edApply">Apply</button>
+      </div>
+      <div class="editor-stage" id="edStage"><canvas id="edCanvas"></canvas></div>
+      <div class="editor-bottom">
+        <button class="btn" id="edAuto">✨ Auto-detect</button>
+        <button class="btn" id="edReset">Full photo</button>
+      </div>
+    </div>
+
+    <div class="modal sheet" id="done" hidden>
+      <div class="sheet-body">
+        <h2>Your PDF is ready</h2>
+        <p id="doneInfo"></p>
+        <div class="sheet-actions">
+          <button class="btn primary" id="download">Download</button>
+          <button class="btn" id="share" hidden>Share…</button>
+          <button class="btn ghost" id="doneClose">Close</button>
+        </div>
+      </div>
+    </div>
+
+  </body>
+</html>
