@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>הדף לא נמצא</title>
+<script>
+  // Single-page tools: send deep links (e.g. /tools/cookie-cutter/icons) back to the tool's start page.
+  (function () {
+    var apps = ['/tools/cookie-cutter/'];
+    for (var i = 0; i < apps.length; i++) {
+      if (location.pathname.indexOf(apps[i]) === 0) { location.replace(apps[i]); return; }
+    }
+  })();
+</script>
+<style>body{font-family:system-ui,sans-serif;background:#f5f4f0;text-align:center;padding:60px 16px}</style>
+</head>
+<body>
+<h1>הדף לא נמצא</h1>
+<p><a href="/tools/">לכל הכלים</a></p>
+</body>
+</html>
